@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>InfraGuard — Quote of the moment</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 60px auto; padding: 0 20px; color: #1a1a1a; }
+    blockquote { font-size: 1.4rem; line-height: 1.5; border-left: 4px solid #0e7490; padding-left: 16px; margin: 24px 0 8px; }
+    .author { color: #555; }
+    form { margin-top: 28px; }
+    select, button { font-size: 1rem; padding: 8px 12px; }
+    .error { background: #fef3c7; border: 1px solid #f59e0b; padding: 16px; border-radius: 8px; }
+    footer { margin-top: 40px; color: #888; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <h1>InfraGuard — Week 1</h1>
+  <p>Two small services in containers: this page (web) fetches its quote from the quotes-api service.</p>
+  {% if quote %}
+    <blockquote>&ldquo;{{ quote.quote }}&rdquo;</blockquote>
+    <p class="author">&mdash; {{ quote.author }} <small>({{ quote.category }})</small></p>
+  {% else %}
+    <p class="error">{{ error }}</p>
+  {% endif %}
+  <form method="get" action="/">
+    <label for="category">Category:</label>
+    <select name="category" id="category">
+      <option value="" {% if not category %}selected{% endif %}>Any quote</option>
+      <option value="motivation" {% if category == 'motivation' %}selected{% endif %}>Motivation</option>
+      <option value="learning" {% if category == 'learning' %}selected{% endif %}>Learning</option>
+      <option value="life" {% if category == 'life' %}selected{% endif %}>Life</option>
+    </select>
+    <button type="submit">New quote</button>
+  </form>
+  <footer>quotes-api &rarr; web &middot; SkillMe DevOps / Cloud &middot; InfraGuard Week 1</footer>
+</body>
+</html>

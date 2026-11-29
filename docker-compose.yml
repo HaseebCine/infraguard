@@ -1,0 +1,37 @@
+services:
+  quotes-api:
+    build: ./quotes-api
+    environment:
+      - DATABASE_URL=postgresql://quotes_user:${DB_PASSWORD}@db:5432/quotes
+    depends_on:
+      db:
+        condition: service_healthy
+  web:
+    build: ./web
+    ports:
+      - "8080:8000"
+    environment:
+      - QUOTES_URL=http://quotes-api:5000/quote
+  db:
+    image: postgres:16
+    environment:
+      - POSTGRES_USER=quotes_user
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+      - POSTGRES_DB=quotes
+    volumes:
+      - quotes-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U quotes_user -d quotes"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  adminer:
+    image: adminer
+    ports:
+      - "8081:8080"
+    depends_on:
+      - db
+
+volumes:
+  quotes-data:

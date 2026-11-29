@@ -1,19 +1,32 @@
-"""quotes-api — InfraGuard Week 1 (SkillMe).
+"""quotes-api — InfraGuard Week 2 (SkillMe).
 
-One tiny service: it returns one random quote as JSON.
+A small service that serves quotes from a PostgreSQL database.
+On startup it creates the quotes table (if needed) and fills it
+with the starter quotes when the table is empty.
+
 Endpoints:
-  GET /quote            -> {"quote": ..., "author": ..., "category": ...}
-  GET /quote?category=motivation  -> a random quote from that category only
-  GET /health           -> {"status": "ok"}
+  GET  /quote                     -> one random quote {"quote", "author", "category"}
+  GET  /quote?category=learning   -> one random quote from that category
+  POST /quote                     -> add a quote: JSON {"quote", "author", "category"}
+  GET  /health                    -> {"status": "ok"}
 Runs on 0.0.0.0:5000 so it is reachable from outside its container.
+The database address comes from the DATABASE_URL environment variable.
 """
+import os
 import random
+import time
 
+import psycopg
 from flask import Flask, jsonify, request
+from psycopg.rows import dict_row
 
 app = Flask(__name__)
 
-QUOTES = [
+DATABASE_URL = os.environ.get(
+    "DATABASE_URL", "postgresql://quotes_user:changeme@127.0.0.1:5432/quotes"
+)
+
+SEED_QUOTES = [
     {"quote": "The best way to predict the future is to create it.", "author": "Abraham Lincoln", "category": "motivation"},
     {"quote": "It always seems impossible until it's done.", "author": "Nelson Mandela", "category": "motivation"},
     {"quote": "Success is not final, failure is not fatal: it is the courage to continue that counts.", "author": "Winston Churchill", "category": "motivation"},
@@ -40,12 +53,47 @@ QUOTES = [
     {"quote": "Life shrinks or expands in proportion to one's courage.", "author": "Anais Nin", "category": "life"},
 ]
 
-CATEGORIES = sorted({q["category"] for q in QUOTES})
+
+def get_connection():
+    return psycopg.connect(DATABASE_URL, row_factory=dict_row)
 
 
-# Shuffle-bag: quotes are dealt like cards from a shuffled deck - every
-# quote is shown once before any quote can repeat. When the deck runs
-# out, it is reshuffled. One deck per category (and one for "all").
+def init_db():
+    """Create the quotes table and seed it on first run.
+
+    The database container may still be starting when this service
+    starts, so the connection is retried for up to about a minute.
+    """
+    for attempt in range(30):
+        try:
+            with get_connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS quotes (
+                            id SERIAL PRIMARY KEY,
+                            quote TEXT NOT NULL,
+                            author TEXT NOT NULL,
+                            category TEXT NOT NULL
+                        )
+                        """
+                    )
+                    cur.execute("SELECT COUNT(*) AS n FROM quotes")
+                    if cur.fetchone()["n"] == 0:
+                        cur.executemany(
+                            "INSERT INTO quotes (quote, author, category) "
+                            "VALUES (%(quote)s, %(author)s, %(category)s)",
+                            SEED_QUOTES,
+                        )
+            return
+        except psycopg.OperationalError:
+            time.sleep(2)
+    raise RuntimeError("Could not connect to the database after 30 attempts.")
+
+
+# Shuffle-bag (from Week 1): quotes are dealt like cards from a shuffled
+# deck - every quote is shown once before any quote can repeat. When the
+# deck runs out, it is reshuffled.
 _decks = {}
 _last_shown = {}
 
@@ -55,8 +103,7 @@ def draw_quote(pool, key):
     if not deck:
         deck = pool[:]
         random.shuffle(deck)
-        # Never open a fresh deck with the quote that was just shown -
-        # no two same quotes back to back, even across reshuffles.
+        # Never open a fresh deck with the quote that was just shown.
         if len(deck) > 1 and deck[-1] == _last_shown.get(key):
             deck[-1], deck[0] = deck[0], deck[-1]
         _decks[key] = deck
@@ -68,10 +115,44 @@ def draw_quote(pool, key):
 @app.route("/quote")
 def quote():
     category = request.args.get("category", "").strip().lower()
-    pool = [q for q in QUOTES if q["category"] == category] if category else QUOTES
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                if category:
+                    cur.execute(
+                        "SELECT quote, author, category FROM quotes WHERE category = %s",
+                        (category,),
+                    )
+                else:
+                    cur.execute("SELECT quote, author, category FROM quotes")
+                pool = cur.fetchall()
+    except psycopg.OperationalError:
+        return jsonify({"error": "The database is unavailable right now."}), 500
     if not pool:
         return jsonify({"error": f"No quotes found for category '{category}'."}), 400
     return jsonify(draw_quote(pool, category or "all"))
+
+
+@app.route("/quote", methods=["POST"])
+def add_quote():
+    data = request.get_json(silent=True) or {}
+    quote_text = str(data.get("quote", "")).strip()
+    author = str(data.get("author", "")).strip()
+    category = str(data.get("category", "")).strip().lower() or "life"
+    if not quote_text or not author:
+        return jsonify({"error": "Both 'quote' and 'author' are required."}), 400
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO quotes (quote, author, category) "
+                    "VALUES (%s, %s, %s) RETURNING quote, author, category",
+                    (quote_text, author, category),
+                )
+                created = cur.fetchone()
+    except psycopg.OperationalError:
+        return jsonify({"error": "The database is unavailable right now."}), 500
+    return jsonify(created), 201
 
 
 @app.route("/health")
@@ -81,8 +162,14 @@ def health():
 
 @app.route("/")
 def index():
-    return jsonify({"service": "quotes-api", "endpoints": ["/quote", "/health"], "categories": CATEGORIES})
+    return jsonify(
+        {
+            "service": "quotes-api",
+            "endpoints": ["GET /quote", "POST /quote", "GET /health"],
+        }
+    )
 
 
 if __name__ == "__main__":
+    init_db()
     app.run(host="0.0.0.0", port=5000)

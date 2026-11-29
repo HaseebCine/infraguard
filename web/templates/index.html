@@ -9,18 +9,27 @@
     blockquote { font-size: 1.4rem; line-height: 1.5; border-left: 4px solid #0e7490; padding-left: 16px; margin: 24px 0 8px; }
     .author { color: #555; }
     form { margin-top: 28px; }
-    select, button { font-size: 1rem; padding: 8px 12px; }
+    select, button, input, textarea { font-size: 1rem; padding: 8px 12px; }
+    textarea, input[type="text"] { width: 100%; box-sizing: border-box; margin: 6px 0 12px; }
     .error { background: #fef3c7; border: 1px solid #f59e0b; padding: 16px; border-radius: 8px; }
+    .ok { background: #dcfce7; border: 1px solid #16a34a; padding: 16px; border-radius: 8px; }
+    .add-form { border-top: 1px solid #ddd; margin-top: 36px; padding-top: 8px; }
     footer { margin-top: 40px; color: #888; font-size: 0.9rem; }
   </style>
 </head>
 <body>
-  <h1>InfraGuard — Week 1</h1>
-  <p>Two small services in containers: this page (web) fetches its quote from the quotes-api service.</p>
+  <h1>InfraGuard — Week 2</h1>
+  <p>Three services with Docker Compose: this page (web) fetches its quote from the quotes-api service, which reads and writes quotes in a PostgreSQL database.</p>
+  {% if message %}
+    <p class="ok">{{ message }}</p>
+  {% endif %}
+  {% if form_error %}
+    <p class="error">{{ form_error }}</p>
+  {% endif %}
   {% if quote %}
     <blockquote>&ldquo;{{ quote.quote }}&rdquo;</blockquote>
     <p class="author">&mdash; {{ quote.author }} <small>({{ quote.category }})</small></p>
-  {% else %}
+  {% elif error %}
     <p class="error">{{ error }}</p>
   {% endif %}
   <form method="get" action="/">
@@ -33,6 +42,22 @@
     </select>
     <button type="submit">New quote</button>
   </form>
-  <footer>quotes-api &rarr; web &middot; SkillMe DevOps / Cloud &middot; InfraGuard Week 1</footer>
+  <div class="add-form">
+    <h2>Add a quote</h2>
+    <form method="post" action="/add">
+      <label for="new-quote">Quote:</label>
+      <textarea id="new-quote" name="quote" rows="3" required></textarea>
+      <label for="new-author">Author:</label>
+      <input type="text" id="new-author" name="author" required>
+      <label for="new-category">Category:</label>
+      <select name="category" id="new-category">
+        <option value="motivation">Motivation</option>
+        <option value="learning">Learning</option>
+        <option value="life">Life</option>
+      </select>
+      <button type="submit">Add quote</button>
+    </form>
+  </div>
+  <footer>web &rarr; quotes-api &rarr; PostgreSQL &middot; SkillMe DevOps / Cloud &middot; InfraGuard Week 2</footer>
 </body>
 </html>

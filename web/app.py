@@ -1,19 +1,30 @@
-"""web — InfraGuard Week 2 (SkillMe).
+"""web — InfraGuard Week 3 (SkillMe).
 
-One page that shows a quote fetched from the quotes-api service and
-lets a visitor add a new quote through a form. New quotes are sent
-to the quotes-api service, which stores them in the PostgreSQL
-database.
+One page that shows quotes and lets a visitor add a new quote
+through a form.
 
-The API address is NOT hardcoded: it comes from the QUOTES_URL
-environment variable (set in docker-compose.yml).
-If the API cannot be reached, the page shows a friendly message
-instead of crashing.
+How the quotes get to the page: the page itself calls /api/quote —
+the browser asks the Nginx gateway, the gateway forwards the call
+to quotes-api, and the answer comes back as JSON which the page
+displays. If that call fails (the API is down), the page shows a
+friendly "quotes are unavailable right now" message and hides the
+parts that need the API, instead of breaking.
+
+Adding a quote still goes through this service: the form is posted
+here, and this service passes it to quotes-api, which stores it in
+the PostgreSQL database. That server-side API address is NOT
+hardcoded: it comes from the QUOTES_URL environment variable
+(set in docker-compose.yml).
+
+Visitors reach this page through the Nginx gateway (Week 3) — this
+service publishes no port of its own. The /health endpoint exists
+so Docker can health-check this service, the same way it already
+checks quotes-api.
 """
 import os
 
 import requests
-from flask import Flask, render_template, request
+from flask import Flask, jsonify, render_template, request
 
 app = Flask(__name__)
 
@@ -22,26 +33,16 @@ app = Flask(__name__)
 QUOTES_URL = os.environ.get("QUOTES_URL", "http://127.0.0.1:5000/quote")
 
 
-def fetch_quote(category):
-    """Ask the quotes-api for one quote. Returns (quote, error)."""
-    url = QUOTES_URL
-    if category:
-        separator = "&" if "?" in url else "?"
-        url = f"{url}{separator}category={category}"
-    try:
-        response = requests.get(url, timeout=5)
-        if response.status_code == 200:
-            return response.json(), None
-        return None, "Quotes are unavailable right now — please try again."
-    except requests.RequestException:
-        return None, "Quotes are unavailable right now — the quotes service is not reachable."
+@app.route("/health")
+def health():
+    return jsonify({"status": "ok"})
 
 
 @app.route("/")
 def home():
-    category = request.args.get("category", "").strip().lower()
-    quote, error = fetch_quote(category)
-    return render_template("index.html", quote=quote, error=error, category=category)
+    # The page is a shell: the browser loads the quote itself by
+    # calling /api/quote through the gateway (see index.html).
+    return render_template("index.html", quote=None, error=None, category="")
 
 
 @app.route("/add", methods=["POST"])
@@ -69,11 +70,10 @@ def add():
                     form_error = "The quote could not be added."
         except requests.RequestException:
             form_error = "Quotes are unavailable right now — the quotes service is not reachable."
-    quote, error = fetch_quote("")
     return render_template(
         "index.html",
-        quote=quote,
-        error=error,
+        quote=None,
+        error=None,
         category="",
         message=message,
         form_error=form_error,

@@ -18,46 +18,85 @@
   </style>
 </head>
 <body>
-  <h1>InfraGuard — Week 2</h1>
-  <p>Three services with Docker Compose: this page (web) fetches its quote from the quotes-api service, which reads and writes quotes in a PostgreSQL database.</p>
+  <h1>InfraGuard — Week 3</h1>
+  <p>Every request comes through one Nginx gateway: this page (web) fetches its quote from the quotes-api service, which reads and writes quotes in a PostgreSQL database.</p>
   {% if message %}
     <p class="ok">{{ message }}</p>
   {% endif %}
   {% if form_error %}
     <p class="error">{{ form_error }}</p>
   {% endif %}
-  {% if quote %}
-    <blockquote>&ldquo;{{ quote.quote }}&rdquo;</blockquote>
-    <p class="author">&mdash; {{ quote.author }} <small>({{ quote.category }})</small></p>
-  {% elif error %}
-    <p class="error">{{ error }}</p>
-  {% endif %}
-  <form method="get" action="/">
-    <label for="category">Category:</label>
-    <select name="category" id="category">
-      <option value="" {% if not category %}selected{% endif %}>Any quote</option>
-      <option value="motivation" {% if category == 'motivation' %}selected{% endif %}>Motivation</option>
-      <option value="learning" {% if category == 'learning' %}selected{% endif %}>Learning</option>
-      <option value="life" {% if category == 'life' %}selected{% endif %}>Life</option>
-    </select>
-    <button type="submit">New quote</button>
-  </form>
-  <div class="add-form">
-    <h2>Add a quote</h2>
-    <form method="post" action="/add">
-      <label for="new-quote">Quote:</label>
-      <textarea id="new-quote" name="quote" rows="3" required></textarea>
-      <label for="new-author">Author:</label>
-      <input type="text" id="new-author" name="author" required>
-      <label for="new-category">Category:</label>
-      <select name="category" id="new-category">
+  <p id="quote-loading">Loading a quote…</p>
+  <div id="quote-box" style="display:none">
+    <blockquote>&ldquo;<span id="quote-text"></span>&rdquo;</blockquote>
+    <p class="author">&mdash; <span id="quote-author"></span> <small>(<span id="quote-category"></span>)</small></p>
+  </div>
+  <p class="error" id="error-box" style="display:none"></p>
+  <div id="api-forms">
+    <p>
+      <label for="category">Category:</label>
+      <select name="category" id="category">
+        <option value="" selected>Any quote</option>
         <option value="motivation">Motivation</option>
         <option value="learning">Learning</option>
         <option value="life">Life</option>
       </select>
-      <button type="submit">Add quote</button>
-    </form>
+      <button type="button" id="new-quote">New quote</button>
+    </p>
+    <div class="add-form">
+      <h2>Add a quote</h2>
+      <form method="post" action="/add">
+        <label for="new-quote">Quote:</label>
+        <textarea id="new-quote" name="quote" rows="3" required></textarea>
+        <label for="new-author">Author:</label>
+        <input type="text" id="new-author" name="author" required>
+        <label for="new-category">Category:</label>
+        <select name="category" id="new-category">
+          <option value="motivation">Motivation</option>
+          <option value="learning">Learning</option>
+          <option value="life">Life</option>
+        </select>
+        <button type="submit">Add quote</button>
+      </form>
+    </div>
   </div>
-  <footer>web &rarr; quotes-api &rarr; PostgreSQL &middot; SkillMe DevOps / Cloud &middot; InfraGuard Week 2</footer>
+  <footer>browser &rarr; Nginx gateway &rarr; web &rarr; quotes-api &rarr; PostgreSQL &middot; SkillMe DevOps / Cloud &middot; InfraGuard Week 3</footer>
+  <script>
+    // The page loads its quotes by calling /api/quote through the
+    // gateway — the same single entry point everything else uses.
+    async function loadQuote() {
+      var category = document.getElementById("category").value;
+      var url = "/api/quote";
+      if (category) {
+        url += "?category=" + encodeURIComponent(category);
+      }
+      try {
+        // A timeout, so one slow service can never freeze the page.
+        var response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+        if (!response.ok) {
+          throw new Error("API answered " + response.status);
+        }
+        var data = await response.json();
+        document.getElementById("quote-text").textContent = data.quote;
+        document.getElementById("quote-author").textContent = data.author;
+        document.getElementById("quote-category").textContent = data.category;
+        document.getElementById("quote-loading").style.display = "none";
+        document.getElementById("error-box").style.display = "none";
+        document.getElementById("quote-box").style.display = "block";
+        document.getElementById("api-forms").style.display = "block";
+      } catch (err) {
+        // The API is down: show one friendly message and hide the
+        // parts of the page that cannot work without the API.
+        document.getElementById("quote-loading").style.display = "none";
+        document.getElementById("quote-box").style.display = "none";
+        document.getElementById("api-forms").style.display = "none";
+        var box = document.getElementById("error-box");
+        box.textContent = "Quotes are unavailable right now — the quotes service is not reachable.";
+        box.style.display = "block";
+      }
+    }
+    document.getElementById("new-quote").addEventListener("click", loadQuote);
+    loadQuote();
+  </script>
 </body>
 </html>

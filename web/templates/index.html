@@ -18,13 +18,13 @@
   </style>
 </head>
 <body>
-  <h1>InfraGuard — Week 3</h1>
+  <h1>InfraGuard — Week 4</h1>
   <p>Every request comes through one Nginx gateway: this page (web) fetches its quote from the quotes-api service, which reads and writes quotes in a PostgreSQL database.</p>
   {% if message %}
-    <p class="ok">{{ message }}</p>
+    <p class="ok" id="flash-ok">{{ message }}</p>
   {% endif %}
   {% if form_error %}
-    <p class="error">{{ form_error }}</p>
+    <p class="error" id="flash-error">{{ form_error }}</p>
   {% endif %}
   <p id="quote-loading">Loading a quote…</p>
   <div id="quote-box" style="display:none">
@@ -60,11 +60,27 @@
       </form>
     </div>
   </div>
-  <footer>browser &rarr; Nginx gateway &rarr; web &rarr; quotes-api &rarr; PostgreSQL &middot; SkillMe DevOps / Cloud &middot; InfraGuard Week 3</footer>
+  <footer>browser &rarr; Nginx gateway &rarr; web &rarr; quotes-api &rarr; PostgreSQL &middot; SkillMe DevOps / Cloud &middot; InfraGuard Week 4</footer>
   <script>
+    // A flash message ("your quote was added" / a form error) only
+    // confirms one action — it is not a permanent banner. It hides
+    // itself after a few seconds, and at once when a new quote is
+    // loaded.
+    function hideFlash() {
+      ["flash-ok", "flash-error"].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) {
+          el.style.display = "none";
+        }
+      });
+    }
+    setTimeout(hideFlash, 6000);
     // The page loads its quotes by calling /api/quote through the
     // gateway — the same single entry point everything else uses.
-    async function loadQuote() {
+    async function loadQuote(fromUser) {
+      if (fromUser) {
+        hideFlash();
+      }
       var category = document.getElementById("category").value;
       var url = "/api/quote";
       if (category) {
@@ -95,8 +111,8 @@
         box.style.display = "block";
       }
     }
-    document.getElementById("new-quote").addEventListener("click", loadQuote);
-    loadQuote();
+    document.getElementById("new-quote").addEventListener("click", function () { loadQuote(true); });
+    loadQuote(false);
   </script>
 </body>
 </html>
